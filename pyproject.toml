@@ -1,2 +1,21 @@
+[project]
+name = "wile"
+version = "0.1.0"
+dependencies = [
+  "aiofiles",
+  "aiohttp",
+  "minotaur",
+]
+
+[project.scripts]
+wile = "main:main"
+
+[build-system]
+requires = ["hatchling >= 1.33"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["."]
+
 [tool.ruff]
 line-length = 88

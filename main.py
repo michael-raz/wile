@@ -9,7 +9,7 @@ from aiohttp import web
 from minotaur import Inotify, Mask
 
 
-async def main():
+async def inner():
     port = 8080
     tgt_file = argv[1]
     eloop = asyncio.get_running_loop()
@@ -46,5 +46,9 @@ async def main():
             listener = eloop.create_future()
 
 
+def main():
+    asyncio.run(inner())
+
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
