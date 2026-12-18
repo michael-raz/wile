@@ -69,7 +69,7 @@ async def on_change(path: str):
 
 
 async def inner():
-    port = 8080
+    port = 0
     tgt_file = argv[1]
     eloop = asyncio.get_running_loop()
     listener = eloop.create_future()
@@ -111,8 +111,11 @@ async def inner():
     site = web.TCPSite(runner, port=port)
     await site.start()
 
+    print(f"now listening on port {site.port}")
+
     # Forever await modifications to the target file.
     async for _ in on_change(tgt_file):
+        print(f"{tgt_file} has been modified")
         listener.set_result(None)
         listener = eloop.create_future()
 
