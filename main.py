@@ -105,7 +105,7 @@ async def inner():
                 return out
             case "":
                 # TODO: read this once into memory
-                async with open("index.html", "rb") as file:
+                async with open(f"{Path(__file__).parent}/index.html", "rb") as file:
                     out = web.Response()
                     out.body = await file.read()
                     out.headers["content-type"] = "text/html"

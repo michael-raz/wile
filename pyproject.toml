@@ -14,8 +14,8 @@ wile = "main:main"
 requires = ["hatchling >= 1.33"]
 build-backend = "hatchling.build"
 
-[tool.hatch.build.targets.wheel]
-packages = ["."]
+[tool.hatch.build]
+include = ["main.py", "index.html"]
 
 [tool.ruff]
 line-length = 88
