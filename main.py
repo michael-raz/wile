@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 import argparse
 import asyncio
+from mimetypes import guess_file_type
 from pathlib import Path
-from sys import argv
+from sys import argv, exit
 
 from aiofiles import open
 from aiohttp import web
@@ -14,20 +15,34 @@ async def inner():
     tgt_file = argv[1]
     eloop = asyncio.get_running_loop()
     listener = eloop.create_future()
+    mime = guess_file_type(tgt_file)[0]
+    if mime is None:
+        print("unable to guess mime type")
+        # TODO: Suggest to use a `mime` flag.
+        exit(1)
 
     async def handler(req: web.BaseRequest) -> web.StreamResponse:
         match req.path.removesuffix("/"):
             case "/file":
                 async with open(tgt_file, "rb") as file:
-                    return web.Response(body=await file.read())
+                    out = web.Response()
+                    out.headers["content-type"] = mime
+                    out.headers["cache-control"] = "no-cache"
+                    out.body = await file.read()
+                    return out
             case "/events":
                 await listener
+                out = web.Response()
+                out.headers["cache-control"] = "no-cache"
 
-                return web.Response()
+                return out
             case "":
                 # TODO: read this once into memory
                 async with open("index.html", "rb") as file:
-                    return web.Response(body=await file.read())
+                    out = web.Response()
+                    out.body = await file.read()
+                    out.headers["content-type"] = "text/html"
+                    return out
             case _:
                 return web.Response(status=404)
 
@@ -35,7 +50,7 @@ async def inner():
     server = web.Server(handler)
     runner = web.ServerRunner(server)
     await runner.setup()
-    site = web.TCPSite(runner, "localhost", port)
+    site = web.TCPSite(runner, port=port)
     await site.start()
 
     # Forever await modifications to the target file.
