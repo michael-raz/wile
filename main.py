@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 import argparse
 import asyncio
+import errno
 from mimetypes import guess_file_type
 from pathlib import Path
-from sys import argv, exit
+from sys import exit
 
 from aiofiles import open
 from aiohttp import web
@@ -69,22 +70,30 @@ async def on_change(path: str):
 
 
 async def inner():
-    port = 0
-    tgt_file = argv[1]
-    eloop = asyncio.get_running_loop()
-    listener = eloop.create_future()
-    mime = guess_file_type(tgt_file)[0]
-    if mime is None:
+    # Parse CLI arguments.
+    parser = argparse.ArgumentParser(
+        prog="wile",
+        description="Host a file and auto-refresh the page when it changes.",
+    )
+    parser.add_argument("file")
+    parser.add_argument("-p", "--port", type=int, default=0)
+    parser.add_argument("-m", "--mime")
+    parser.add_argument("--version", action="version", version="%(prog)s 0.1.0")
+    args = parser.parse_args()
+
+    if args.mime is None:
+        args.mime = guess_file_type(args.file)[0]
+    if args.mime is None:
         print("unable to guess mime type")
-        # TODO: Suggest to use a `mime` flag.
+        print("use `--mime` to explicitly set a mime type")
         exit(1)
 
     async def handler(req: web.BaseRequest) -> web.StreamResponse:
         match req.path.removesuffix("/"):
             case "/file":
-                async with open(tgt_file, "rb") as file:
+                async with open(args.file, "rb") as file:
                     out = web.Response()
-                    out.headers["content-type"] = mime
+                    out.headers["content-type"] = args.mime
                     out.headers["cache-control"] = "no-cache"
                     out.body = await file.read()
                     return out
@@ -108,14 +117,33 @@ async def inner():
     server = web.Server(handler)
     runner = web.ServerRunner(server)
     await runner.setup()
-    site = web.TCPSite(runner, port=port)
-    await site.start()
+    site = web.TCPSite(runner, port=args.port)
+    try:
+        await site.start()
+    except OSError as e:
+        print("failed to bind server")
+        match e.errno:
+            case errno.EADDRINUSE:
+                if args.port != 0:
+                    print(f"port {args.port} is probably already in use")
+            case errno.EACCES:
+                print("permission denied")
+                if args.port != 0:
+                    print(f"port {args.port} is might be to low")
+                    print(
+                        "try a higher port number or try not giving a port number at all"
+                    )
+            case _:
+                raise
+        exit(1)
 
-    print(f"now listening on port {site.port}")
+    print(f"listening to port {site.port}")
 
     # Forever await modifications to the target file.
-    async for _ in on_change(tgt_file):
-        print(f"{tgt_file} has been modified")
+    eloop = asyncio.get_running_loop()
+    listener = eloop.create_future()
+    async for _ in on_change(args.file):
+        print(f"{args.file} has been modified")
         listener.set_result(None)
         listener = eloop.create_future()
 
