@@ -7,7 +7,65 @@ from sys import argv, exit
 
 from aiofiles import open
 from aiohttp import web
-from minotaur import Inotify, Mask
+from minotaur import Inotify, InotifyBase, Mask
+
+
+async def until_exists(watcher: InotifyBase, path: Path):
+    parent = path.parent
+    name = Path(path.name)
+
+    if not parent.exists():
+        await until_exists(watcher, parent)
+    assert parent.exists()
+
+    if path.exists():
+        return
+
+    created = Mask.CREATE
+    deleted = Mask.DELETE_SELF | Mask.MOVE_SELF
+    mask = created | deleted
+    fd = watcher.add_watch(parent, mask)
+
+    while True:
+        e = await watcher.__anext__()
+        if e.wd != fd:
+            continue
+
+        if e.mask & created:
+            if e.name == name:
+                assert path.exists()
+                watcher.rm_watch(fd)
+                return
+        elif e.mask & deleted:
+            await until_exists(watcher, parent)
+            fd = watcher.add_watch(parent, mask)
+
+
+async def on_change(path: str):
+    real_path = Path(path).resolve()
+
+    with Inotify(blocking=False) as watcher:
+        iter = watcher.__aiter__()
+        if not real_path.exists():
+            await until_exists(iter, real_path)
+            yield
+
+        changed = Mask.MODIFY
+        deleted = Mask.DELETE_SELF | Mask.MOVE_SELF
+        mask = changed | deleted
+        fd = watcher.add_watch(real_path, mask)
+
+        while True:
+            e = await iter.__anext__()
+            if e.wd != fd:
+                continue
+
+            if e.mask & changed:
+                yield
+            elif e.mask & deleted:
+                await until_exists(iter, real_path)
+                fd = watcher.add_watch(real_path, mask)
+                yield
 
 
 async def inner():
@@ -54,11 +112,9 @@ async def inner():
     await site.start()
 
     # Forever await modifications to the target file.
-    with Inotify(blocking=False) as watcher:
-        watcher.add_watch(Path(tgt_file), Mask.MODIFY)
-        async for _ in watcher:
-            listener.set_result(None)
-            listener = eloop.create_future()
+    async for _ in on_change(tgt_file):
+        listener.set_result(None)
+        listener = eloop.create_future()
 
 
 def main():
