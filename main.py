@@ -69,6 +69,11 @@ async def on_change(path: str):
                 yield
 
 
+async def read_file(path):
+    async with open(path, "rb") as file:
+        return await file.read()
+
+
 async def inner():
     # Parse CLI arguments.
     parser = argparse.ArgumentParser(
@@ -88,15 +93,18 @@ async def inner():
         print("use `--mime` to explicitly set a mime type")
         exit(1)
 
+    # Store files into memeory.
+    index = await read_file(f"{Path(__file__).parent}/index.html")
+    file = await read_file(args.file)
+
     async def handler(req: web.BaseRequest) -> web.StreamResponse:
         match req.path.removesuffix("/"):
             case "/file":
-                async with open(args.file, "rb") as file:
-                    out = web.Response()
-                    out.headers["content-type"] = args.mime
-                    out.headers["cache-control"] = "no-cache"
-                    out.body = await file.read()
-                    return out
+                out = web.Response()
+                out.headers["content-type"] = args.mime
+                out.headers["cache-control"] = "no-cache"
+                out.body = file
+                return out
             case "/events":
                 await listener
                 out = web.Response()
@@ -104,12 +112,10 @@ async def inner():
 
                 return out
             case "":
-                # TODO: read this once into memory
-                async with open(f"{Path(__file__).parent}/index.html", "rb") as file:
-                    out = web.Response()
-                    out.body = await file.read()
-                    out.headers["content-type"] = "text/html"
-                    return out
+                out = web.Response()
+                out.headers["content-type"] = "text/html"
+                out.body = index
+                return out
             case _:
                 return web.Response(status=404)
 
@@ -144,6 +150,7 @@ async def inner():
     listener = eloop.create_future()
     async for _ in on_change(args.file):
         print(f"{args.file} has been modified")
+        file = await read_file(args.file)
         listener.set_result(None)
         listener = eloop.create_future()
 
