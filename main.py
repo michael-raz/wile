@@ -149,7 +149,10 @@ async def inner():
 
 
 def main():
-    asyncio.run(inner())
+    try:
+        asyncio.run(inner())
+    except KeyboardInterrupt:
+        print()
 
 
 if __name__ == "__main__":
