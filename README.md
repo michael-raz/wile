@@ -13,6 +13,7 @@ Dependencies:
 * aifiles
 * aiohttp
 * minotaur
+
 All of these dependencies (except for Python) can be installed via [pip](https://pip.pypa.io/en/stable/).
 Once all the dependencies are installed, download this repository, then run `main.py`.
 
