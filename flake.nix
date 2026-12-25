@@ -16,6 +16,12 @@
         inherit minotaur;
       };
 
+      overlays.default = final: prev: {
+        wile = final.python3Packages.callPackage (import ./default.nix) {
+          minotaur = final.python3Packages.callPackage (import ./minotaur.nix) { };
+        };
+      };
+
       checks.${system} = builtins.mapAttrs (
         name: pkg: pkg.overrideAttrs { doCheck = true; }
       ) self.packages.${system};
